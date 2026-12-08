@@ -20,6 +20,8 @@
 Medical-QA-Chatbot/
 ├── .streamlit/
 │   └── config.toml            # Base Streamlit clinical color palette
+├── datasets/                  # Local only (gitignored). MedQuAD lives here
+│   └── MedQuAD/               # Cloned from https://github.com/abachaa/MedQuAD
 ├── vector_store/
 │   └── chroma_db/             # Persistent ChromaDB HNSW vector index
 ├── app.py                     # Main Streamlit web UI (Q&A + Image Analyzer)
@@ -40,41 +42,60 @@ Medical-QA-Chatbot/
 ## 🚀 Setup & Installation
 
 ### 1. Clone the Repository
+
 ```bash
 git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
 cd <your-repo-name>
 ```
 
-### 2. Create and Activate a Virtual Environment
+### 2. Clone the MedQuAD Dataset
+
+The medical Q&A source is [MedQuAD](https://github.com/abachaa/MedQuAD) (CC BY 4.0). It is not stored in this repo. Clone it into the `datasets` folder at the project root:
+
+```bash
+git clone https://github.com/abachaa/MedQuAD.git datasets/MedQuAD
+```
+
+That creates `datasets/MedQuAD/` next to the app. If you use MedQuAD, cite: Asma Ben Abacha and Dina Demner-Fushman, “A Question-Entailment Approach to Question Answering,” *BMC Bioinformatics*, 2019.
+
+### 3. Create and Activate a Virtual Environment
+
 **Windows (PowerShell):**
+
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
 
 **macOS / Linux:**
+
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 3. Install Dependencies
+### 4. Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure Environment Variables
+### 5. Configure Environment Variables
+
 Create a `.env` file in the project root and add **either** a Gemini or Groq API key:
+
 ```env
 GOOGLE_API_KEY=your_google_gemini_api_key_here
 # OR
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-### 5. Run the Application
+### 6. Run the Application
+
 ```bash
 streamlit run app.py
 ```
+
 Open **`http://localhost:8501`** in your browser.
 
 ---
