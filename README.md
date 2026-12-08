@@ -1,40 +1,41 @@
-# 🩺 MediMate AI — Clinical & Diagnostic Assistant
+# Carebot
 
-**MediMate AI** is a hybrid Retrieval-Augmented Generation (RAG) and multimodal clinical assistant built with Python, ChromaDB, LangChain, and Streamlit. It combines local vector search over verified medical Q&A records with LLM reasoning, emergency symptom triage, and vision-based medical image analysis.
+**Carebot** is a health question-and-answer assistant built with Python, ChromaDB, LangChain, and Streamlit. It searches a local medical knowledge index, uses that context in the reply, and keeps earlier messages in the conversation so follow-up questions stay on topic.
 
 ---
 
 ## ✨ Key Features
 
-- **Hybrid RAG Clinical Q&A:** Searches a persistent local **ChromaDB** vector store (`all-MiniLM-L6-v2` embeddings) for verified medical entries and seamlessly falls back to structured clinical LLM guidance for broader health queries.
-- **Emergency Red-Flag Triage:** Automatically screens incoming queries for critical symptoms (e.g., chest pain, severe bleeding, difficulty breathing, stroke indicators) and prioritizes urgent emergency care guidance.
-- **Multimodal Medical Image Analyzer:** Accepts uploaded clinical scans, skin condition photos, or lab report images (`JPG`, `JPEG`, `PNG`) and generates structured visual observations, clinical context, and recommended next steps.
-- **Multi-Provider LLM Support:** Auto-detects `GOOGLE_API_KEY` (Gemini) or `GROQ_API_KEY` (Llama) from `.env` with zero code changes.
-- **Polished Streamlit Interface:** Includes a **Light / Dark Mode** theme toggle, one-click sample symptom prompts, `Enter`-key form submission, session history tracking, and downloadable `.txt` consultation notes.
+- **Grounded answers:** Searches a local **ChromaDB** index (`all-MiniLM-L6-v2` embeddings) built from MedQuAD, then answers from those records. If nothing is close enough, it falls back to general health guidance.
+- **Conversation context:** Later questions can refer to what was already said in the same chat.
+- **Emergency red-flag check:** Screens for critical symptoms (such as chest pain, severe bleeding, trouble breathing, or stroke signs) and tells the user to get emergency care.
+- **Saved chats:** A left sidebar stores each conversation locally and reopens it when selected.
+- **Multi-provider LLM support:** Uses `GOOGLE_API_KEY` (Gemini) from `.env`.
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-Medical-QA-Chatbot/
+carebot-medical-assistance/
 ├── .streamlit/
-│   └── config.toml            # Base Streamlit clinical color palette
+│   └── config.toml            # Carebot Streamlit theme
 ├── datasets/                  # Local only (gitignored). MedQuAD lives here
 │   └── MedQuAD/               # Cloned from https://github.com/abachaa/MedQuAD
-├── vector_store/
-│   └── chroma_db/             # Persistent ChromaDB HNSW vector index
-├── app.py                     # Main Streamlit web UI (Q&A + Image Analyzer)
-├── dynamic_chatbot.py         # Hybrid RAG retrieval, triage & LLM synthesis
-├── image_analyzer.py          # Multimodal vision analysis for medical images
-├── vector_database.py         # Generates embeddings & builds ChromaDB collection
-├── update_dataset.py          # Cleans & formats medical Q&A records
-├── knowledge_updater.py       # Appends new verified entries to ChromaDB
-├── check_database.py          # Inspects stored documents & record counts
-├── test_vector_database.py    # Tests vector retrieval & L2 distance scores
-├── remove_test_document.py    # Removes dummy test records from ChromaDB
-├── requirements.txt           # Project Python dependencies
-└── .gitignore                 # Excludes .env, venv/, and cache files
+├── vector_store/              # Local ChromaDB index (gitignored)
+│   └── chroma_db/
+├── app.py                     # Carebot Streamlit UI
+├── dynamic_chatbot.py         # Retrieval, triage, and reply
+├── image_analyzer.py          # Unused by the current Carebot screen
+├── knowledge_base.py          # Builds the ChromaDB index from datasets/
+├── vector_database.py         # Embedding helpers for the collection
+├── knowledge_updater.py       # Appends rows from datasets/new_questions.csv
+├── update_dataset.py          # Merges medical Q&A CSV files
+├── check_database.py          # Prints stored documents and the record count
+├── test_vector_database.py    # Checks retrieval distances
+├── remove_test_document.py    # Removes a dummy record from ChromaDB
+├── requirements.txt           # Python dependencies
+└── .gitignore                 # Excludes .env, venv/, datasets/, and vector_store/
 ```
 
 ---
@@ -44,7 +45,7 @@ Medical-QA-Chatbot/
 ### 1. Clone the Repository
 
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
+git clone https://github.com/<your-username>/<your-repo-name>.git
 cd <your-repo-name>
 ```
 
@@ -56,9 +57,7 @@ The medical Q&A source is [MedQuAD](https://github.com/abachaa/MedQuAD) (CC BY 4
 git clone https://github.com/abachaa/MedQuAD.git datasets/MedQuAD
 ```
 
-That creates `datasets/MedQuAD/` next to the app. A zip download at `datasets/MedQuAD-master/` is used as well. `datasets/` is gitignored, so this copy stays on your machine. The first question builds `vector_store/` from that folder. You can also build it with `python knowledge_base.py`.
-
-If you use MedQuAD, cite: Asma Ben Abacha and Dina Demner-Fushman, “A Question-Entailment Approach to Question Answering,” *BMC Bioinformatics*, 2019.
+That creates `datasets/MedQuAD/` next to the app. A zip download at `datasets/MedQuAD-master/` is used as well. The first question builds `vector_store/` from that folder. You can also build it with `python knowledge_base.py`.
 
 ### 3. Create and Activate a Virtual Environment
 
@@ -84,12 +83,10 @@ pip install -r requirements.txt
 
 ### 5. Configure Environment Variables
 
-Create a `.env` file in the project root and add **either** a Gemini or Groq API key:
+Create a `.env` file in the project root and add **either** a Gemini API key:
 
 ```env
 GOOGLE_API_KEY=your_google_gemini_api_key_here
-# OR
-GROQ_API_KEY=your_groq_api_key_here
 ```
 
 ### 6. Run the Application
@@ -113,4 +110,4 @@ Open **`http://localhost:8501`** in your browser.
 
 ## ⚠️ Medical Disclaimer
 
-MediMate AI is developed for educational and informational purposes only. It does not provide medical diagnoses and is not a substitute for professional medical advice, diagnosis, or treatment from a licensed healthcare provider.
+Carebot is developed for educational and informational purposes only. It does not provide medical diagnoses and is not a substitute for professional medical advice, diagnosis, or treatment from a licensed healthcare provider.

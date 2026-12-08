@@ -14,18 +14,11 @@ MAX_DISTANCE = 1.2
 
 
 # =====================================================
-# INITIALIZE LLM (AUTO-DETECTS GROQ OR GEMINI FROM .ENV)
+# INITIALIZE LLM (AUTO-DETECTS GEMINI FROM .ENV)
 # =====================================================
 
 def load_llm():
-    if os.getenv("GROQ_API_KEY"):
-        from langchain_groq import ChatGroq
-        return ChatGroq(
-            model="llama-3.3-70b-versatile",
-            temperature=0.3,
-            max_tokens=500
-        )
-    elif os.getenv("GOOGLE_API_KEY"):
+    if os.getenv("GOOGLE_API_KEY"):
         from langchain_google_genai import ChatGoogleGenerativeAI
         return ChatGoogleGenerativeAI(
             model="gemini-3.5-flash-lite",
@@ -33,7 +26,7 @@ def load_llm():
         )
     else:
         raise ValueError(
-            "Missing API key: Add GROQ_API_KEY or GOOGLE_API_KEY to your .env file."
+            "Missing API key: Add GOOGLE_API_KEY to your .env file."
         )
 
 

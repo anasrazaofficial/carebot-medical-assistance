@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage
 
 load_dotenv()
 
-BOT_NAME = "MediMate"
+BOT_NAME = "Carebot"
 
 
 def load_vision_llm():
@@ -16,16 +16,9 @@ def load_vision_llm():
             model="gemini-3.5-flash-lite",
             temperature=0.3
         )
-    elif os.getenv("GROQ_API_KEY"):
-        from langchain_groq import ChatGroq
-        return ChatGroq(
-            model="meta-llama/llama-4-scout-17b-16e-instruct",
-            temperature=0.3,
-            max_tokens=600
-        )
     else:
         raise ValueError(
-            "Missing API key: Add GOOGLE_API_KEY or GROQ_API_KEY to your .env file."
+            "Missing API key: Add GOOGLE_API_KEY to your .env file."
         )
 
 
