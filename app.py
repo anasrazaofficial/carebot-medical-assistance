@@ -1,339 +1,288 @@
 import datetime
+import html
+import json
+import uuid
+from pathlib import Path
+
 import streamlit as st
 
-from dynamic_chatbot import get_dynamic_answer
-from image_analyzer import analyze_image
+from dynamic_chatbot import get_dynamic_answer, index_is_ready
 
 
-# =====================================================
-# PAGE CONFIGURATION
-# =====================================================
+CHAT_STORE = Path("chat_history.json")
+
+
+def load_saved_chats():
+    if not CHAT_STORE.is_file():
+        return []
+    try:
+        saved = json.loads(CHAT_STORE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    return [chat for chat in saved if chat.get("messages")]
+
+
+def persist_chats(chats):
+    saved = [chat for chat in chats if chat.get("messages")]
+    CHAT_STORE.write_text(
+        json.dumps(saved, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def blank_chat():
+    return {
+        "id": uuid.uuid4().hex,
+        "title": "New chat",
+        "messages": [],
+    }
+
+
+def active_chat():
+    for chat in st.session_state.chats:
+        if chat["id"] == st.session_state.active_chat_id:
+            return chat
+    chat = blank_chat()
+    st.session_state.chats.insert(0, chat)
+    st.session_state.active_chat_id = chat["id"]
+    return chat
+
+
+def start_new_chat():
+    current = active_chat()
+    if not current["messages"]:
+        return
+    chat = blank_chat()
+    st.session_state.chats.insert(0, chat)
+    st.session_state.active_chat_id = chat["id"]
+
 
 st.set_page_config(
-    page_title="MediMate AI — Clinical Assistant",
-    page_icon="🩺",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    page_title="Carebot",
+    page_icon="✦",
+    layout="centered",
+    initial_sidebar_state="expanded",
 )
 
-
-# =====================================================
-# SESSION STATE INITIALIZATION
-# =====================================================
-
-if "history" not in st.session_state:
-    st.session_state.history = []
-if "active_question" not in st.session_state:
-    st.session_state.active_question = ""
-if "dark_mode" not in st.session_state:
-    st.session_state.dark_mode = True
-
-
-# =====================================================
-# SIDEBAR NAVIGATION & THEME SWITCHER
-# =====================================================
-
-with st.sidebar:
-    st.markdown("## 🩺 MediMate AI")
-    st.caption("Clinical & Diagnostic Assistant")
-
-    # Light / Dark Mode Toggle
-    st.session_state.dark_mode = st.toggle(
-        "🌙 Dark Mode",
-        value=st.session_state.dark_mode
-    )
-
-    st.markdown("---")
-
-    assistant_mode = st.radio(
-        "WORKSPACE MODULE",
-        [
-            "🩺 Clinical Q&A Assistant",
-            "🖼️ Medical Image Analyzer"
-        ]
-    )
-
-    st.markdown("---")
-    st.markdown("### 📋 Session Summary")
-    st.caption(f"Questions answered: **{len(st.session_state.history)}**")
-
-    if st.session_state.history:
-        transcript = ("\n\n" + ("=" * 50) + "\n\n").join(
-            [
-                f"Q: {item['q']}\nTime: {item['time']}\n\n{item['a']}"
-                for item in st.session_state.history
-            ]
-        )
-        st.download_button(
-            label="📥 Export Consultation Notes",
-            data=transcript,
-            file_name="medimate_session_notes.txt",
-            mime="text/plain",
-            use_container_width=True
-        )
-        if st.button("🗑️ Clear History", use_container_width=True):
-            st.session_state.history = []
-            st.session_state.active_question = ""
-            st.rerun()
-
-    st.markdown("---")
-    st.warning(
-        "⚠️ **Medical Disclaimer:** MediMate provides educational guidance only and "
-        "is not a substitute for professional medical diagnosis or treatment."
-    )
-
-
-# =====================================================
-# DYNAMIC LIGHT / DARK THEME CSS
-# =====================================================
-
-if st.session_state.dark_mode:
-    theme = {
-        "bg": "#0B1120",
-        "sidebar_bg": "#111827",
-        "card_bg": "#131C31",
-        "hero_bg": "linear-gradient(135deg, #0F292E 0%, #131C31 60%, #162238 100%)",
-        "text": "#F1F5F9",
-        "subtext": "#94A3B8",
-        "border": "rgba(148, 163, 184, 0.22)",
-        "accent": "#14B8A6",
-        "badge_bg": "rgba(20, 184, 166, 0.16)",
-        "badge_text": "#2DD4BF",
-        "input_bg": "#1E293B",
-        "btn_bg": "#1E293B",
-        "btn_text": "#F1F5F9",
-    }
-else:
-    theme = {
-        "bg": "#F8FAFC",
-        "sidebar_bg": "#FFFFFF",
-        "card_bg": "#FFFFFF",
-        "hero_bg": "linear-gradient(135deg, #E6FFFA 0%, #F0FDFA 60%, #EFF6FF 100%)",
-        "text": "#0F172A",
-        "subtext": "#475569",
-        "border": "#CBD5E1",
-        "accent": "#0D9488",
-        "badge_bg": "rgba(13, 148, 136, 0.12)",
-        "badge_text": "#0F766E",
-        "input_bg": "#FFFFFF",
-        "btn_bg": "#FFFFFF",
-        "btn_text": "#0F172A",
-    }
-
-st.markdown(
-    f"""
-    <style>
-    #MainMenu {{visibility: hidden;}}
-    footer {{visibility: hidden;}}
-    [data-testid="stHeader"] {{background: transparent !important;}}
-
-    /* Main App & Sidebar Surfaces */
-    .stApp {{
-        background-color: {theme["bg"]};
-        color: {theme["text"]};
-    }}
-    [data-testid="stSidebar"] {{
-        background-color: {theme["sidebar_bg"]};
-        border-right: 1px solid {theme["border"]};
-    }}
-
-    /* Typography */
-    .stApp h1, .stApp h2, .stApp h3, .stApp h4,
-    .stApp p, .stApp li, .stApp label,
-    [data-testid="stSidebar"] p,
-    [data-testid="stSidebar"] span,
-    [data-testid="stSidebar"] label {{
-        color: {theme["text"]} !important;
-    }}
-    .stApp .stCaption, [data-testid="stSidebar"] .stCaption {{
-        color: {theme["subtext"]} !important;
-    }}
-
-    /* Hero Banner */
-    .hero-card {{
-        background: {theme["hero_bg"]};
-        border: 1px solid {theme["accent"]};
-        border-radius: 16px;
-        padding: 22px 26px;
-        margin-bottom: 20px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-    }}
-    .hero-badge {{
-        display: inline-block;
-        background: {theme["badge_bg"]};
-        color: {theme["badge_text"]};
-        border: 1px solid {theme["accent"]};
-        border-radius: 999px;
-        padding: 4px 12px;
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.4px;
-        margin-bottom: 8px;
-    }}
-    .hero-title {{
-        font-size: 28px;
-        font-weight: 700;
-        color: {theme["text"]} !important;
-        margin: 0 0 6px 0;
-    }}
-    .hero-subtitle {{
-        font-size: 15px;
-        color: {theme["subtext"]} !important;
-        margin: 0;
-    }}
-
-    /* Styled Clinical Answer Container */
-    [data-testid="stVerticalBlockBorderWrapper"] {{
-        background-color: {theme["card_bg"]} !important;
-        border: 1px solid {theme["border"]} !important;
-        border-left: 4px solid {theme["accent"]} !important;
-        border-radius: 12px !important;
-        padding: 12px 16px !important;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-    }}
-
-    /* Inputs & Buttons */
-    .stTextInput input {{
-        background-color: {theme["input_bg"]} !important;
-        color: {theme["text"]} !important;
-        border: 1px solid {theme["border"]} !important;
-        border-radius: 10px !important;
-    }}
-    div.stButton > button {{
-        background-color: {theme["btn_bg"]} !important;
-        color: {theme["btn_text"]} !important;
-        border: 1px solid {theme["border"]} !important;
-        border-radius: 10px !important;
-        font-weight: 600;
-    }}
-    div.stFormSubmitButton > button {{
-        background-color: {theme["accent"]} !important;
-        color: #FFFFFF !important;
-        border: none !important;
-        border-radius: 10px !important;
-        font-weight: 600;
-    }}
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
-
-# =====================================================
-# HERO BANNER
-# =====================================================
+if "chats" not in st.session_state:
+    st.session_state.chats = load_saved_chats()
+if "active_chat_id" not in st.session_state:
+    draft = blank_chat()
+    st.session_state.chats.insert(0, draft)
+    st.session_state.active_chat_id = draft["id"]
 
 st.markdown(
     """
-    <div class="hero-card">
-        <div class="hero-badge">HYBRID VECTOR RAG + MULTIMODAL AI</div>
-        <h1 class="hero-title">🩺 MediMate AI Assistant</h1>
-        <p class="hero-subtitle">
-            Evidence-grounded symptom guidance and diagnostic medical image review.
-        </p>
-    </div>
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Figtree:wght@400;500;600&display=swap');
+
+    #MainMenu, footer { display: none !important; }
+    [data-testid="stHeader"] { background: transparent !important; }
+    .stApp {
+        background:
+            radial-gradient(900px 420px at 70% -10%, #F7E7D4 0%, rgba(247, 231, 212, 0) 70%),
+            #F3EDE3;
+        color: #241C15;
+        font-family: "Figtree", sans-serif;
+    }
+    [data-testid="stSidebar"] {
+        background: #E9DFD2 !important;
+        border-right: 1px solid #E0D2C3;
+    }
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] label {
+        color: #241C15;
+        font-family: "Figtree", sans-serif;
+    }
+    [data-testid="stSidebar"] h2 {
+        font-family: "Fraunces", serif !important;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+        margin-bottom: 0.2rem;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"],
+    [data-testid="stSidebar"] [data-testid="stBaseButton-primary"] {
+        width: 100%;
+        border: none;
+        border-radius: 8px;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        font-weight: 500;
+        padding: 0.5rem 0.7rem;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] > div,
+    [data-testid="stSidebar"] [data-testid="stBaseButton-primary"] > div,
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+        width: 100% !important;
+        text-align: left !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
+        background: transparent;
+        color: #241C15;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {
+        background: rgba(140, 58, 47, 0.08);
+        color: #241C15;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-primary"] {
+        background: #8C3A2F !important;
+        color: #FFFBF6 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stBaseButton-primary"] p {
+        color: #FFFBF6 !important;
+    }
+    .stApp h1 {
+        font-family: "Fraunces", serif !important;
+        font-size: 2.6rem !important;
+        font-weight: 650 !important;
+        letter-spacing: -0.04em !important;
+        line-height: 1 !important;
+        margin: 0 0 0.35rem 0 !important;
+        color: #241C15;
+    }
+    .lede {
+        margin: 0 0 1.2rem 0;
+        color: #6F645A !important;
+        font-size: 1.05rem !important;
+    }
+    [data-testid="stForm"] {
+        border: none;
+        background: transparent;
+        padding: 0;
+    }
+    .block-container {
+        max-width: 740px;
+        padding-top: 2.2rem;
+        padding-bottom: 3rem;
+    }
+    .ask {
+        text-align: right;
+        margin: 1.35rem 0 0.35rem;
+    }
+    .ask p {
+        display: inline-block;
+        max-width: 85%;
+        margin: 0;
+        padding: 0.65rem 0.95rem;
+        background: #E7D3C3;
+        color: #241C15 !important;
+        border-radius: 1rem 1rem 0.25rem 1rem;
+        font-weight: 500;
+        text-align: left;
+    }
+    .ask span {
+        display: block;
+        margin-top: 0.3rem;
+        color: #8A7B6E;
+        font-size: 0.75rem;
+    }
+    div.stFormSubmitButton > button {
+        background: #8C3A2F;
+        color: #FFFBF6;
+        border: none;
+        border-radius: 999px;
+        font-weight: 600;
+        padding: 0.45rem 1.2rem;
+    }
+    div.stFormSubmitButton > button:hover {
+        background: #732F26;
+        color: #FFFBF6;
+    }
+    .stTextInput input {
+        background: #FFFBF6;
+        color: #241C15;
+        border: 1px solid #E0D2C3;
+        border-radius: 999px;
+        padding: 0.7rem 1rem;
+    }
+    .stTextInput input:focus {
+        border-color: #8C3A2F;
+        box-shadow: none;
+    }
+    </style>
     """,
-    unsafe_allow_html=True
+    unsafe_allow_html=True,
 )
 
+chat = active_chat()
 
-# =====================================================
-# 1. CLINICAL Q&A ASSISTANT
-# =====================================================
+with st.sidebar:
+    st.markdown("## Carebot")
+    if st.button("New chat", use_container_width=True):
+        start_new_chat()
+        st.rerun()
 
-if assistant_mode == "🩺 Clinical Q&A Assistant":
+    saved = [item for item in st.session_state.chats if item["messages"]]
+    if saved:
+        st.caption("Saved chats")
+        for item in saved:
+            title = item["title"]
+            if len(title) > 42:
+                title = title[:39].rstrip() + "..."
+            selected = item["id"] == chat["id"]
+            if st.button(
+                title,
+                key=f"open_{item['id']}",
+                use_container_width=True,
+                type="primary" if selected else "secondary",
+            ):
+                st.session_state.active_chat_id = item["id"]
+                st.rerun()
 
-    st.markdown("#### Quick Sample Prompts")
-    c1, c2, c3 = st.columns(3)
-    if c1.button("🤒 Medications for common flu", use_container_width=True):
-        st.session_state.active_question = "What drugs can I take for common flu?"
-    if c2.button("🩸 Early signs of diabetes", use_container_width=True):
-        st.session_state.active_question = "What is diabetes and what are its common symptoms?"
-    if c3.button("🫁 Managing asthma triggers", use_container_width=True):
-        st.session_state.active_question = "What is asthma and how can breathing difficulties be managed?"
+st.markdown("# Carebot")
+st.markdown(
+    '<p class="lede">Ask about symptoms, medicines, and everyday health.</p>',
+    unsafe_allow_html=True,
+)
 
-    with st.form(key="medical_qa_form"):
-        user_question = st.text_input(
-            "Ask a health or medication question (press Enter to submit):",
-            value=st.session_state.active_question,
-            placeholder="e.g., What are safe over-the-counter options for seasonal allergies?"
-        )
-        submit_medical = st.form_submit_button("🔍 Ask MediMate")
+for item in chat["messages"]:
+    st.markdown(
+        f"""
+        <div class="ask">
+            <p>{html.escape(item["q"])}</p>
+            <span>{html.escape(item["time"])}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(item["a"])
 
-    query_to_run = None
-    if submit_medical:
-        query_to_run = user_question.strip()
-        st.session_state.active_question = query_to_run
-    elif st.session_state.active_question and (
-        not st.session_state.history
-        or st.session_state.history[-1]["q"] != st.session_state.active_question
-    ):
-        query_to_run = st.session_state.active_question
+with st.form("carebot_question"):
+    user_question = st.text_input(
+        "Your question",
+        placeholder="For example, what usually causes a sore throat?",
+        key=f"question_{chat['id']}_{len(chat['messages'])}",
+    )
+    submitted = st.form_submit_button("Send")
 
-    if query_to_run:
-        with st.spinner("MediMate is reviewing medical context..."):
-            answer = get_dynamic_answer(query_to_run)
-
-        if not st.session_state.history or st.session_state.history[-1]["q"] != query_to_run:
-            st.session_state.history.append(
-                {
-                    "q": query_to_run,
-                    "a": answer,
-                    "time": datetime.datetime.now().strftime("%I:%M %p")
-                }
-            )
-
-        st.markdown("### 💡 Clinical Guidance")
-        with st.container(border=True):
-            st.markdown(answer)
-
-    elif submit_medical:
-        st.warning("Please enter a medical question before submitting.")
-
-
-# =====================================================
-# 2. MULTIMODAL MEDICAL IMAGE ANALYZER
-# =====================================================
-
-elif assistant_mode == "🖼️ Medical Image Analyzer":
-
-    st.markdown("### 🖼️ Diagnostic Image Review")
-    st.caption("Upload a clinical scan, rash photo, or lab report image and ask a question about it.")
-
-    col_upload, col_result = st.columns([1, 1.3])
-
-    with col_upload:
-        uploaded_image = st.file_uploader(
-            "Select an image (JPG, JPEG, PNG):",
-            type=["jpg", "jpeg", "png"]
-        )
-        if uploaded_image is not None:
-            st.image(
-                uploaded_image,
-                caption="Uploaded Clinical Image",
-                use_container_width=True
-            )
-            image_question = st.text_input(
-                "What would you like to know about this image?",
-                value="Describe the key visual findings in this medical image and explain what they may indicate."
-            )
-            analyze_clicked = st.button("🧠 Analyze Image", use_container_width=True)
-        else:
-            analyze_clicked = False
-
-    with col_result:
-        if uploaded_image is not None and analyze_clicked:
-            if image_question.strip():
-                try:
-                    with st.spinner("Analyzing visual features..."):
-                        result = analyze_image(uploaded_image, image_question)
-
-                    st.markdown("### 🧠 Visual Assessment")
-                    with st.container(border=True):
-                        st.markdown(result)
-                except Exception as error:
-                    st.error(f"Image analysis failed: {error}")
-            else:
-                st.warning("Please enter a question about the uploaded image.")
-        elif uploaded_image is None:
-            st.info("Upload an image on the left to begin multimodal analysis.")
+if submitted and user_question.strip():
+    question = user_question.strip()
+    spinner_message = (
+        "Carebot is reading its notes..."
+        if index_is_ready()
+        else "Building the medical knowledge index from datasets/. This runs once and can take several minutes..."
+    )
+    with st.spinner(spinner_message):
+        answer = get_dynamic_answer(question, history=chat["messages"])
+    if not chat["messages"]:
+        chat["title"] = question
+    chat["messages"].append(
+        {
+            "q": question,
+            "a": answer,
+            "time": datetime.datetime.now().strftime("%I:%M %p"),
+        }
+    )
+    st.session_state.chats = [chat] + [
+        item for item in st.session_state.chats if item["id"] != chat["id"]
+    ]
+    persist_chats(st.session_state.chats)
+    st.rerun()
+elif submitted:
+    st.warning("Write a question first.")

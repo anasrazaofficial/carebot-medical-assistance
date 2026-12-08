@@ -1,12 +1,6 @@
-import chromadb
+from knowledge_base import ensure_knowledge_base
 
-client = chromadb.PersistentClient(
-    path="vector_store/chroma_db"
-)
-
-collection = client.get_collection(
-    name="medical_knowledge"
-)
+collection = ensure_knowledge_base()
 
 results = collection.get(
     include=["documents", "metadatas"]

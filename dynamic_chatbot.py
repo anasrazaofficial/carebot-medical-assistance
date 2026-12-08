@@ -1,6 +1,7 @@
 import os
-import chromadb
 from dotenv import load_dotenv
+
+from knowledge_base import ensure_knowledge_base, get_collection, index_is_ready
 
 load_dotenv()
 
@@ -8,9 +9,7 @@ load_dotenv()
 # CONFIGURATION & PERSONA
 # =====================================================
 
-BOT_NAME = "MediMate"  # Change this to your preferred chatbot name
-DATABASE_PATH = "vector_store/chroma_db"
-COLLECTION_NAME = "medical_knowledge"
+BOT_NAME = "Carebot"
 MAX_DISTANCE = 1.2
 
 
@@ -45,8 +44,7 @@ llm = load_llm()
 # CONNECT TO VECTOR DATABASE
 # =====================================================
 
-client = chromadb.PersistentClient(path=DATABASE_PATH)
-collection = client.get_collection(name=COLLECTION_NAME)
+collection = get_collection()
 
 
 # =====================================================
@@ -59,14 +57,35 @@ EMERGENCY_KEYWORDS = [
 ]
 
 
-def get_dynamic_answer(user_question: str) -> str:
+def _conversation_note(history) -> str:
+    """Earlier turns, so a follow-up can refer to what was just said."""
+    if not history:
+        return ""
+
+    lines = []
+    for item in history[-6:]:
+        answer = " ".join(item["a"].split())
+        if len(answer) > 500:
+            answer = answer[:500].rstrip() + "..."
+        lines.append(f"User: {item['q']}\nCarebot: {answer}")
+
+    return (
+        "Conversation so far. The new question may refer to it. "
+        "Answer the new question, and use earlier turns when they matter.\n\n"
+        + "\n\n".join(lines)
+        + "\n\n"
+    )
+
+
+def get_dynamic_answer(user_question: str, history=None) -> str:
     cleaned_q = user_question.strip().lower()
+    conversation = _conversation_note(history)
 
     # 1. Handle greetings naturally
     if cleaned_q in ["hi", "hello", "hey", "who are you", "what is your name"]:
         return (
-            f"Hello! I'm **{BOT_NAME}**, your personal clinical Q&A assistant. "
-            "Ask me about symptoms, medications, or general health conditions."
+            f"Hello, I'm **{BOT_NAME}**. "
+            "Ask me about symptoms, medicines, or everyday health."
         )
 
     # 2. Clinical red-flag safety check
@@ -79,13 +98,18 @@ def get_dynamic_answer(user_question: str) -> str:
     
 
     # 3. Search ChromaDB for relevant verified entries
-    results = collection.query(
-        query_texts=[user_question],
-        n_results=3
-    )
-
-    documents = results.get("documents", [[]])[0]
-    distances = results.get("distances", [[]])[0]
+    ensure_knowledge_base(collection)
+    stored_documents = collection.count()
+    if stored_documents == 0:
+        documents = []
+        distances = []
+    else:
+        results = collection.query(
+            query_texts=[user_question],
+            n_results=min(3, stored_documents)
+        )
+        documents = results.get("documents", [[]])[0]
+        distances = results.get("distances", [[]])[0]
 
     # Filter out header artifacts and keep relevant matches
     relevant_docs = [
@@ -105,6 +129,7 @@ def get_dynamic_answer(user_question: str) -> str:
             "- End with one brief follow-up question to clarify their symptoms.\n"
             "- Include a short reminder to consult a doctor or pharmacist before taking medication.\n\n"
             f"Verified Medical Context:\n{context}\n\n"
+            f"{conversation}"
             f"User Question: {user_question}"
         )
         source_badge = "📚 *Source: Verified Vector Knowledge Base + Clinical AI*"
@@ -119,6 +144,7 @@ def get_dynamic_answer(user_question: str) -> str:
             "without prescribing personal dosages.\n"
             "- End with one brief follow-up question to clarify their symptoms.\n"
             "- Include a short reminder to consult a licensed doctor or pharmacist before starting any medication.\n\n"
+            f"{conversation}"
             f"User Question: {user_question}"
         )
         source_badge = "🤖 *Source: Clinical AI General Guidance*"

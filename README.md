@@ -56,7 +56,9 @@ The medical Q&A source is [MedQuAD](https://github.com/abachaa/MedQuAD) (CC BY 4
 git clone https://github.com/abachaa/MedQuAD.git datasets/MedQuAD
 ```
 
-That creates `datasets/MedQuAD/` next to the app. If you use MedQuAD, cite: Asma Ben Abacha and Dina Demner-Fushman, “A Question-Entailment Approach to Question Answering,” *BMC Bioinformatics*, 2019.
+That creates `datasets/MedQuAD/` next to the app. A zip download at `datasets/MedQuAD-master/` is used as well. `datasets/` is gitignored, so this copy stays on your machine. The first question builds `vector_store/` from that folder. You can also build it with `python knowledge_base.py`.
+
+If you use MedQuAD, cite: Asma Ben Abacha and Dina Demner-Fushman, “A Question-Entailment Approach to Question Answering,” *BMC Bioinformatics*, 2019.
 
 ### 3. Create and Activate a Virtual Environment
 
@@ -102,6 +104,7 @@ Open **`http://localhost:8501`** in your browser.
 
 ## 🗄️ Vector Database Utilities
 
+- **Build the knowledge index** from `datasets/` (also runs automatically the first time you ask a question): `python knowledge_base.py`
 - **Inspect stored records:** `python check_database.py`
 - **Rebuild vector embeddings:** `python vector_database.py`
 - **Test retrieval distances:** `python test_vector_database.py`
