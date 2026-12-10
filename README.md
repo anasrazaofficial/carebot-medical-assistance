@@ -1,5 +1,11 @@
 # Carebot
 
+## Group Members
+
+- Khwaja Usman Rizwan - 23-CS-06
+- Syed Anas Raza - 23-CS-22
+- Nasir Mehmood - 23-CS-32
+
 **Carebot** is a health question-and-answer assistant built with Python, ChromaDB, LangChain, and Streamlit. It searches a local medical knowledge index, uses that context in the reply, and keeps earlier messages in the conversation so follow-up questions stay on topic.
 
 ---
